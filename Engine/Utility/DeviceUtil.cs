@@ -25,17 +25,8 @@ public class DeviceUtil : GameObjectBehavior {
     }
 
     public static void Vibrate() {
-#if USE_GAME_LIB_GAMES
-        if (!GameProfiles.Current.GetControlVibrate()) {
-            return;
-        }
-#endif
-
-#if UNITY_IPHONE || UNITY_ANDROID
-        if (!Application.isEditor) {
-            Handheld.Vibrate();
-        }
-#endif
+        // Haptics.Play applies the USE_GAME_LIB_GAMES vibrate setting itself.
+        Engine.Utility.Haptics.Play(Engine.Utility.HapticKind.Heavy);
     }
 
 
