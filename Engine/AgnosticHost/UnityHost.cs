@@ -340,9 +340,8 @@ namespace Engine.AgnosticHost {
                 return HostStatus.unsupported;
             }
 
-            // The house facade honours the player's vibrate setting; the pattern is advisory
-            // until a haptics backend with more than one pattern exists.
-            DeviceUtil.Vibrate();
+            // Haptics honours the player's vibrate setting and rate limits bursts.
+            Engine.Utility.Haptics.Play(Engine.Utility.Haptics.ParsePattern(pattern));
             return HostStatus.ok;
 #else
             return HostStatus.unsupported;
