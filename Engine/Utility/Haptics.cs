@@ -75,10 +75,9 @@ namespace Engine.Utility {
                 float elapsed = now - lastTime;
                 // Clock went backwards (reset): treat as a fresh window.
                 if (elapsed >= 0f) {
-                    if (elapsed < MinInterval(kind)) {
-                        return;
-                    }
-                    // A weaker or equal event right after a stronger one is dropped.
+                    // The last pulse's interval is the window. Inside it an equal or weaker event
+                    // is dropped; a stronger one breaks through (a hit right after a tick still
+                    // lands). Ranks are finite, so a burst stays bounded.
                     if (elapsed < MinInterval(lastKind) && Rank(kind) <= Rank(lastKind)) {
                         return;
                     }
