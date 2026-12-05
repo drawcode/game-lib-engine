@@ -669,10 +669,13 @@ namespace Engine.UI {
 
             // From the PANEL position, not evt.localPosition: that is local to whichever child was
             // picked (the knob art), and a stick's children are expected to sit inside it.
+            // The zero is the content rect's CENTRE in the element's local space (the border box's origin): taking half
+            // the content width from the local x put the zero off by the left border + padding, so a stick with an inset
+            // read a few units off centre and its two sides differed.
             Action<Vector3> report = (Vector3 panelPosition) => {
                 Vector2 local = el.WorldToLocal(panelPosition);
-                Rect rect = el.contentRect;
-                onStick(new Vector2(local.x - rect.width * .5f, rect.height * .5f - local.y), false);
+                Vector2 centre = el.contentRect.center;
+                onStick(new Vector2(local.x - centre.x, centre.y - local.y), false);
             };
 
             Action release = () => {
