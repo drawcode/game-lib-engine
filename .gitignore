@@ -35,3 +35,5 @@ Desktop.ini
 shadercompiler-*.log
 demoVid.mp4
 CrashedAssetImports.txt
+# Docs and README images. Unity skips folders ending in ~, so keep this one tracked.
+!Documentation~/
