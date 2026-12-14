@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" width="960" height="260" role="img" aria-label="game-lib-engine: The base layer for Unity games.">
+<title>game-lib-engine: The base layer for Unity games.</title>
+<defs>
+<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#ffffff" fill-opacity=".07"/></pattern>
+<radialGradient id="glow" cx="0.18" cy="0.5" r="0.45"><stop offset="0" stop-color="#43e5fb" stop-opacity=".22"/><stop offset="1" stop-color="#43e5fb" stop-opacity="0"/></radialGradient>
+<linearGradient id="bar" x1="0" x2="1"><stop offset="0" stop-color="#fbc743"/><stop offset=".33" stop-color="#62fb43"/><stop offset=".66" stop-color="#43e5fb"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="#9aa3ad"/></marker>
+</defs>
+<rect width="960" height="260" rx="22" fill="#0d1014"/>
+<rect width="960" height="260" rx="22" fill="url(#dots)"/>
+
+<rect x="52" y="146" width="250" height="5" rx="2.5" fill="url(#bar)"/>
+<text x="50" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" style="font-variant-ligatures:none" font-size="50" font-weight="700" fill="#f4f4f2">game-lib-engine</text>
+<text x="52" y="132" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="21" fill="#9aa3ad">The base layer for Unity games.</text>
+<rect x="52" y="184" width="74" height="28" rx="14" fill="#43e5fb" fill-opacity=".10" stroke="#43e5fb" stroke-opacity=".45"/><text x="89" y="203" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#43e5fb">Unity 6</text>
+<rect x="134" y="184" width="34" height="28" rx="14" fill="#43e5fb" fill-opacity=".10" stroke="#43e5fb" stroke-opacity=".45"/><text x="151" y="203" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#43e5fb">C#</text>
+<rect x="176" y="184" width="98" height="28" rx="14" fill="#43e5fb" fill-opacity=".10" stroke="#43e5fb" stroke-opacity=".45"/><text x="225" y="203" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#43e5fb">UI Toolkit</text>
+<rect x="282" y="184" width="42" height="28" rx="14" fill="#43e5fb" fill-opacity=".10" stroke="#43e5fb" stroke-opacity=".45"/><text x="303" y="203" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#43e5fb">URP</text>
+<rect x="332" y="184" width="170" height="28" rx="14" fill="#43e5fb" fill-opacity=".10" stroke="#43e5fb" stroke-opacity=".45"/><text x="417" y="203" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#43e5fb">iOS · Android · Web</text>
+<path d="M640 58 L662 46 L892 46 L870 58 Z" fill="#fbc743" fill-opacity=".05" stroke="#fbc743" stroke-opacity=".35" stroke-width="1.5"/>
+<path d="M870 58 L892 46 L892 74 L870 86 Z" fill="#fbc743" fill-opacity=".03" stroke="#fbc743" stroke-opacity=".35" stroke-width="1.5"/>
+<rect x="640" y="58" width="230" height="28" fill="#11161c" stroke="#fbc743" stroke-opacity=".35" stroke-width="1.5"/>
+<text x="654" y="77" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#9aa3ad">your game</text>
+<path d="M640 104 L662 92 L892 92 L870 104 Z" fill="#62fb43" fill-opacity=".05" stroke="#62fb43" stroke-opacity=".35" stroke-width="1.5"/>
+<path d="M870 104 L892 92 L892 120 L870 132 Z" fill="#62fb43" fill-opacity=".03" stroke="#62fb43" stroke-opacity=".35" stroke-width="1.5"/>
+<rect x="640" y="104" width="230" height="28" fill="#11161c" stroke="#62fb43" stroke-opacity=".35" stroke-width="1.5"/>
+<text x="654" y="123" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#9aa3ad">game-lib-games</text>
+<path d="M640 150 L662 138 L892 138 L870 150 Z" fill="#43e5fb" fill-opacity=".22" stroke="#43e5fb" stroke-opacity=".95" stroke-width="1.5"/>
+<path d="M870 150 L892 138 L892 166 L870 178 Z" fill="#43e5fb" fill-opacity=".12" stroke="#43e5fb" stroke-opacity=".95" stroke-width="1.5"/>
+<rect x="640" y="150" width="230" height="28" fill="#11161c" stroke="#43e5fb" stroke-opacity=".95" stroke-width="1.5"/>
+<text x="654" y="169" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="700" fill="#43e5fb">game-lib-engine</text>
+<path d="M640 196 L662 184 L892 184 L870 196 Z" fill="#b18cff" fill-opacity=".05" stroke="#b18cff" stroke-opacity=".35" stroke-width="1.5"/>
+<path d="M870 196 L892 184 L892 212 L870 224 Z" fill="#b18cff" fill-opacity=".03" stroke="#b18cff" stroke-opacity=".35" stroke-width="1.5"/>
+<rect x="640" y="196" width="230" height="28" fill="#11161c" stroke="#b18cff" stroke-opacity=".35" stroke-width="1.5"/>
+<text x="654" y="215" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#9aa3ad">Unity</text>
+<circle cx="618" cy="164" r="5" fill="#43e5fb"/>
+<line x1="600" y1="164" x2="611" y2="164" stroke="#43e5fb" stroke-width="2" stroke-linecap="round"/>
+</svg>

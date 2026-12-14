@@ -7,6 +7,9 @@ using System.Threading;
 
 using UnityEngine;
 
+using Agnostic.Core;
+
+using Engine.AgnosticHost;
 using Engine.Events;
 using Engine.Game.Data;
 using Engine.Utility;
@@ -287,6 +290,16 @@ namespace Engine.Game.App.BaseApp {
             }
         }
 
+        public string keyProfileTracking {
+            get {
+#if USE_GAME_LIB_GAMES
+                return getProfileTrackingKey(GameProfiles.Current.username);
+#else
+                return "default";
+#endif
+            }
+        }
+
         public virtual string getKey(string username, string type) {
             return KEY_PROFILE + "-" + type + "-" + System.Uri.EscapeUriString(username).ToLower();
         }
@@ -331,11 +344,23 @@ namespace Engine.Game.App.BaseApp {
             return getKey(username, "vehicle");
         }
 
+        // gameplay tracking markers (GameProfileTracking): tutorials played, hints seen, counters
+        public virtual string getProfileTrackingKey(string username) {
+            return getKey(username, GameProfileTracking.blobType);
+        }
+
         public virtual string getProfileKeyLegacy() {
             return KEY_PROFILE;
         }
 
         // PROFILE
+
+        // Kill switch. On: profile blobs are written and read through the agnostic ProfileStore
+        // (AgnosticStorage.Profiles, FrameMode.none): same <key>.json and the same bytes as the legacy
+        // FileSystemUtil.WriteString, but written atomically (temp + rename), so a kill mid-save keeps
+        // the previous file. Flip it at this source default. The web/PROFILE_RESOURCES branch is
+        // untouched. See contexts/gamedev/agnostic/context-agnostic-storage.md (S2, S4, section 7).
+        public static bool profileInward = true;
 
         public virtual void contentSave(string key, string data) {
 
@@ -344,6 +369,21 @@ namespace Engine.Game.App.BaseApp {
         SystemPrefUtil.Save();
         
 #else
+            if (profileInward) {
+                ProfileStore store = AgnosticStorage.Profiles(ContentPaths.appCachePathAllSharedUserData);
+
+                if (store != null) {
+                    HostStatus status = store.Save(key, AgnosticStorage.utf8NoBom.GetBytes(data ?? ""),
+                        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+                    if (status == HostStatus.ok) {
+                        return;
+                    }
+
+                    Debug.LogWarning("contentSave: profile store " + status + " for " + key + ", writing the legacy way");
+                }
+            }
+
             string path = Path.Combine(
                 ContentPaths.appCachePathAllSharedUserData,
                 key + ".json");
@@ -391,9 +431,37 @@ namespace Engine.Game.App.BaseApp {
             return data;
         }
 
+        // The bytes last written for each key this session — see save().
+        readonly Dictionary<string, string> lastSavedContent = new Dictionary<string, string>();
+
         public virtual void save(string key, object obj, bool setSync = false) {
             string jsonString = prepareSave(key, obj);
+
+            // saveProfile() writes TEN blobs every time it is called, and in practice one of them
+            // has changed — a volume slider does not touch the statistics, character, mode or
+            // vehicle profiles, yet all ten were rewritten. Comparing the serialised string is
+            // exact (it IS what would land on disk) and costs nothing next to the write it skips.
+            //
+            // Session-scoped: the first save of a key always writes, so a first run still creates
+            // every file. Serialisation is NOT skipped — that needs dirty tracking on the profile
+            // objects themselves, and it is the smaller half (5.4 ms of the ~50, against 24 ms of
+            // writes) — so this stays a write-side guard.
+            string lastContent;
+
+            if (lastSavedContent.TryGetValue(key, out lastContent)
+                && lastContent == jsonString) {
+
+                // Nothing to write. The sync below is deliberately still offered the content: the
+                // cloud's copy is not this session's business to assume.
+                if (setSync) {
+                    sync(key, jsonString);
+                }
+
+                return;
+            }
+
             contentSave(key, jsonString);
+            lastSavedContent[key] = jsonString;
             //LogUtil.Log("GameState::SaveProfile jsonString...." + jsonString);
 
             if (setSync) {
@@ -408,6 +476,72 @@ namespace Engine.Game.App.BaseApp {
                 GameSync.SetProfileSyncContent(key, key, data);
             }
 #endif
+        }
+
+        // Removes a stored blob or sidecar (both the plain and the envelope file) and forgets its
+        // last-saved bytes, so a later save of the same key writes again.
+        public virtual void deleteProfileContent(string key) {
+
+            lastSavedContent.Remove(key);
+
+#if UNITY_WEBPLAYER || PROFILE_RESOURCES
+            SystemPrefUtil.SetLocalSettingString(key, "");
+            SystemPrefUtil.Save();
+#else
+            foreach (string extension in new string[] { ".json", ".agsv" }) {
+
+                string path = Path.Combine(ContentPaths.appCachePathAllSharedUserData, key + extension);
+
+                if (File.Exists(path)) {
+                    File.Delete(path);
+                }
+            }
+#endif
+        }
+
+        // The tracking blob's sidecars (GameProfileTracking items too big to keep inline): stored as
+        // "<tracking blob key>--<name>", through the same save / prepareLoad path as every blob.
+        class TrackingSidecars : IProfileSidecarStore {
+
+            readonly BaseGameState state;
+
+            public TrackingSidecars(BaseGameState state) {
+                this.state = state;
+            }
+
+            string KeyFor(string name) {
+                return state.keyProfileTracking + "--" + name;
+            }
+
+            public string Load(string name) {
+                return state.prepareLoad(KeyFor(name));
+            }
+
+            public void Save(string name, object document) {
+                state.save(KeyFor(name), document);
+            }
+
+            public void Delete(string name) {
+                state.deleteProfileContent(KeyFor(name));
+            }
+        }
+
+        TrackingSidecars trackingSidecars;
+
+        public IProfileSidecarStore profileTrackingSidecars {
+            get {
+                if (trackingSidecars == null) {
+                    trackingSidecars = new TrackingSidecars(this);
+                }
+                return trackingSidecars;
+            }
+        }
+
+        // the tracking blob, then its changed sidecars
+        void saveProfileTracking(bool setSync) {
+            GameProfileTracking.Current.UseSidecarStore(profileTrackingSidecars);
+            save(keyProfileTracking, GameProfileTracking.Current, setSync);
+            GameProfileTracking.Current.SaveSidecars();
         }
 
         public virtual string prepareLoad(string keyTo) {
@@ -443,6 +577,25 @@ namespace Engine.Game.App.BaseApp {
         public virtual string readProfileFile(string key) {
 
             string data = "";
+
+            if (profileInward) {
+                ProfileStore store = AgnosticStorage.Profiles(ContentPaths.appCachePathAllSharedUserData);
+
+                if (store != null) {
+                    byte[] bytes;
+                    ProfileLoad load = store.Load(key, out bytes);
+
+                    if (load.status == ProfileLoadStatus.ok) {
+                        return AgnosticStorage.DecodeUtf8(bytes);
+                    }
+
+                    if (load.status == ProfileLoadStatus.notFound) {
+                        return data;
+                    }
+
+                    Debug.LogWarning("readProfileFile: profile store " + load.status + " for " + key + ", reading the legacy way");
+                }
+            }
 
             string persistentPath = Path.Combine(
                 ContentPaths.appCachePathAllSharedUserData,
@@ -490,6 +643,7 @@ namespace Engine.Game.App.BaseApp {
             save(keyProfileRPG, GameProfileRPGs.Current, true);
             save(keyProfileTeam, GameProfileTeams.Current, true);
             save(keyProfileVehicle, GameProfileVehicles.Current, true);
+            saveProfileTracking(true);
 #endif
 
             // prepare and upload any files changed
@@ -533,6 +687,7 @@ namespace Engine.Game.App.BaseApp {
                 save(keyProfileRPG, GameProfileRPGs.Current);
                 save(keyProfileTeam, GameProfileTeams.Current);
                 save(keyProfileVehicle, GameProfileVehicles.Current);
+                saveProfileTracking(false);
 
                 //CoroutineUtil.Start(SaveProfileCo(profile));
             }
@@ -580,6 +735,8 @@ namespace Engine.Game.App.BaseApp {
                 GameProfileRPGs.Current = contentLoad<GameProfileRPG>(keyProfileRPG, GameProfileRPGs.Current);
                 GameProfileTeams.Current = contentLoad<GameProfileTeam>(keyProfileTeam, GameProfileTeams.Current);
                 GameProfileVehicles.Current = contentLoad<GameProfileVehicle>(keyProfileVehicle, GameProfileVehicles.Current);
+                GameProfileTracking.Current = contentLoad<GameProfileTracking>(keyProfileTracking, GameProfileTracking.Current);
+                GameProfileTracking.Current.UseSidecarStore(profileTrackingSidecars);
 
                 //profileAchievement = contentLoad<GameProfileAchievement>(keyAchievement, profileAchievement);
                 //profileStatistic = contentLoad<GameProfileStatistic>(keyStatistic, profileStatistic);

@@ -74,6 +74,8 @@ namespace Engine.Game.Data {
             }
             set {
                 _lookupCode = value;
+                lookupsBuiltFor = null;
+                lookupsBuiltForCount = -1;
             }
         }
 
@@ -1049,7 +1051,19 @@ namespace Engine.Game.Data {
             return listItems;
         }
 
+        // What the lookups were last built from. LoadAll used to rebuild whenever
+        // lookupCode.Count != items.Count -- but a duplicate code collapses to ONE key, so with any
+        // duplicate the counts never match and every GetByCode rebuilt the whole table by
+        // reflection. game-preset-data has one (207 items, 206 codes): ~16.5 KB per
+        // GamePresets.Get, ~243 KB per actor spawn (gameplay iter 26). Track the list and its
+        // count instead.
+        List<T> lookupsBuiltFor;
+        int lookupsBuiltForCount = -1;
+
         public void UpdateLookups() {
+
+            lookupsBuiltFor = items;
+            lookupsBuiltForCount = items.Count;
 
             lookupCode.Clear();
 
@@ -1090,7 +1104,8 @@ namespace Engine.Game.Data {
                 UpdateLookups();
             }
 
-            if (lookupCode.Count != items.Count) {
+            if (!ReferenceEquals(lookupsBuiltFor, items)
+                || lookupsBuiltForCount != items.Count) {
                 UpdateLookups();
             }
         }
@@ -1143,6 +1158,9 @@ namespace Engine.Game.Data {
                 lookupCode.Clear();
             }
 
+            lookupsBuiltFor = null;
+            lookupsBuiltForCount = -1;
+
             if (_items != null) {
 
                 items.Clear();
@@ -1181,7 +1199,19 @@ namespace Engine.Game.Data {
             historyLevelItems.Clear();
 
             string jsonData = item.LoadData(path);
-            T itemReturn = jsonData.FromJson<T>();
+
+            // A file this build cannot parse (hand-edited, truncated, written by a newer build in a
+            // shape this one rejects) must not take the caller down: log it, hand back default(T)
+            // as a missing item would, and leave the file as it is for a build that can read it.
+            T itemReturn = default(T);
+
+            try {
+                itemReturn = jsonData.FromJson<T>();
+            }
+            catch (Exception e) {
+                LogUtil.LogError("DataObjects.LoadItem: could not read " + path + ": " + e.Message);
+            }
+
             if (itemReturn != null) {
                 return itemReturn;
             }
@@ -1200,7 +1230,8 @@ namespace Engine.Game.Data {
 
             historyLevelItems.Insert(0, jsonData);
             if (historyLevelItems.Count > 20) {
-                historyLevelItems.RemoveAt(historyLevelItems.Count);
+                // Count - 1: RemoveAt(Count) is past the end and threw on the 21st save.
+                historyLevelItems.RemoveAt(historyLevelItems.Count - 1);
             }
 
             obj.SaveData(path, jsonData);
