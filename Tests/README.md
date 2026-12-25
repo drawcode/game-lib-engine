@@ -12,6 +12,7 @@ Unity -batchmode -projectPath <your project> -runTests -testPlatform EditMode -t
 | File | Covers |
 |---|---|
 | `HapticsTests` | Kinds, ranks, rate limits, pattern parsing (with a fake backend and clock) |
+| `DeviceInputServerTests` | The input server's launch value, request line, who is answered, bad input and a game's own paths (needs the Input System package) |
 | `GameLocalizationTests` | Locale selection and lookups |
 | `GameProfileTrackingTests` | Profile tracking |
 | `GameObjectComponentLookupTests` | Component lookup helpers |
