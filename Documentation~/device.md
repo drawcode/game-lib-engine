@@ -96,6 +96,11 @@ instead of `1`.
 Coordinates are 0 to 1 from the top-left. Replies are JSON, `{"ok":true}` or `{"ok":false,"error":"..."}`,
 and arrive when the action is over.
 
+Only scripts are answered. A web page open on the same machine can reach the loopback as well, so a request with an
+`Origin`, a `Referer`, a `Sec-Fetch-Site` other than `none`, or a `Host` that is not `127.0.0.1`, `localhost` or `[::1]`
+(any port) gets an error and does nothing. `curl`, Python and an address typed into a browser work as they are. A gesture
+takes at most 30 s, a request has 5 s to arrive, and at most 16 are open at once.
+
 A game can answer paths of its own, for example to set up a scene before the taps:
 
 ```csharp

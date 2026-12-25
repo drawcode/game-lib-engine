@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -9,6 +10,7 @@ using System.Threading;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Engine.DeviceInput
@@ -23,6 +25,9 @@ namespace Engine.DeviceInput
     ///
     /// Store builds never carry it: the server compiles only in the Editor, in development builds and with the
     /// DEVICE_INPUT_SERVER define. A release check can look for the "input server listening" log line in a build's metadata.
+    ///
+    /// Scripts only: a page in a browser on the same machine can reach the loopback too, so a request that names another
+    /// site is refused (<see cref="Allowed"/>).
     ///
     /// GET, JSON replies, coordinates 0-1 from the top-left: /info, /tap?x&amp;y[&amp;ms], /swipe?x1&amp;y1&amp;x2&amp;y2[&amp;ms], and the
     /// game's own. A reply comes when the action is over. Guide: Documentation~/device.md.
@@ -92,6 +97,80 @@ namespace Engine.DeviceInput
             return true;
         }
 
+        /// <summary>True when a request's head (the request line and the headers, up to and with the empty line) comes from a
+        /// script or a typed address, false when a web page sent it: an Origin or a Referer, a Sec-Fetch-Site other than
+        /// "none", or a Host that is not the loopback (a name rebound to it). A head without its end is refused: what was
+        /// cut off could be one of those.</summary>
+        public static bool Allowed(string head)
+        {
+            if (head == null) return false;
+            int end = head.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            if (end < 0) return false;
+            var lines = head.Substring(0, end).Split(new[] { "\r\n" }, StringSplitOptions.None);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                int colon = lines[i].IndexOf(':');
+                if (colon <= 0) return false;
+                string value = lines[i].Substring(colon + 1).Trim();
+                switch (lines[i].Substring(0, colon).Trim().ToLowerInvariant())
+                {
+                    case "origin":
+                    case "referer":
+                        return false;
+                    case "sec-fetch-site":
+                        if (value != "none") return false;
+                        break;
+                    case "host":
+                        if (!IsLoopback(value)) return false;
+                        break;
+                }
+            }
+            return true;
+        }
+
+        // "127.0.0.1", "localhost" or "[::1]", with any port or none: a port forward changes the port.
+        static bool IsLoopback(string host)
+        {
+            foreach (var name in new[] { "127.0.0.1", "localhost", "[::1]" })
+            {
+                if (!host.StartsWith(name, StringComparison.OrdinalIgnoreCase)) continue;
+                string rest = host.Substring(name.Length);
+                if (rest.Length == 0) return true;
+                return rest[0] == ':' && int.TryParse(rest.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+            }
+            return false;
+        }
+
+        /// <summary>The longest a gesture may take: the next one waits for it.</summary>
+        public const float MaxGestureMs = 30000f;
+
+        /// <summary>A gesture's length from a query value, at most <see cref="MaxGestureMs"/>; the fallback when it is missing,
+        /// negative or no finite number.</summary>
+        public static float GestureMs(string value, float fallback) =>
+            float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) && v >= 0f && !float.IsInfinity(v)
+                ? Mathf.Min(v, MaxGestureMs) : fallback;
+
+        /// <summary>Reads a request's head: stops at its empty line, at the end of the stream, at maxBytes, or when
+        /// deadlineMs is over, however slowly the bytes come in.</summary>
+        public static string ReadHead(Stream stream, int maxBytes, int deadlineMs)
+        {
+            var clock = Stopwatch.StartNew();
+            var buf = new byte[maxBytes];
+            int n = 0;
+            while (n < maxBytes)
+            {
+                int left = deadlineMs - (int)clock.ElapsedMilliseconds;
+                if (left <= 0) break;
+                if (stream.CanTimeout) stream.ReadTimeout = left;
+                int r = stream.Read(buf, n, maxBytes - n);
+                if (r <= 0) break;
+                int from = Math.Max(0, n - 3);
+                n += r;
+                if (Encoding.ASCII.GetString(buf, from, n - from).Contains("\r\n\r\n")) break;
+            }
+            return Encoding.ASCII.GetString(buf, 0, n);
+        }
+
 #if DEVICE_INPUT_SERVER || DEVELOPMENT_BUILD || UNITY_EDITOR
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
@@ -144,7 +223,8 @@ namespace Engine.DeviceInput
         sealed class Host : MonoBehaviour
         {
             const int TouchId = 0x7F01; // clear of the ids a real finger gets
-            const int JobTimeoutMs = 30000;
+            const int JobTimeoutMs = (int)MaxGestureMs + 5000;
+            const int HeadBytes = 8192, HeadMs = 5000, MaxClients = 16;
 
             readonly ConcurrentQueue<Job> _jobs = new ConcurrentQueue<Job>();
             readonly Queue<Gesture> _gestures = new Queue<Gesture>();
@@ -152,6 +232,7 @@ namespace Engine.DeviceInput
             TcpListener _listener;
             Thread _thread;
             volatile bool _stopping;
+            int _clients;
             int _port;
             Touchscreen _touch;
 
@@ -177,7 +258,18 @@ namespace Engine.DeviceInput
                         while (!_stopping)
                         {
                             var client = _listener.AcceptTcpClient();
-                            ThreadPool.QueueUserWorkItem(_ => Handle(client));
+                            // One caller at a time is the normal case: past the limit someone is only holding connections.
+                            if (Interlocked.Increment(ref _clients) > MaxClients)
+                            {
+                                Interlocked.Decrement(ref _clients);
+                                client.Close();
+                                continue;
+                            }
+                            ThreadPool.QueueUserWorkItem(_ =>
+                            {
+                                try { Handle(client); }
+                                finally { Interlocked.Decrement(ref _clients); }
+                            });
                         }
                     }
                     catch (Exception e)
@@ -201,21 +293,14 @@ namespace Engine.DeviceInput
                     try
                     {
                         var stream = client.GetStream();
-                        stream.ReadTimeout = 5000;
-                        var buf = new byte[8192];
-                        int n = 0;
-                        while (n < buf.Length)
-                        {
-                            int r = stream.Read(buf, n, buf.Length - n);
-                            if (r <= 0) break;
-                            n += r;
-                            if (Encoding.ASCII.GetString(buf, 0, n).Contains("\r\n\r\n")) break;
-                        }
-                        string head = Encoding.ASCII.GetString(buf, 0, n);
+                        stream.WriteTimeout = HeadMs;
+                        string head = ReadHead(stream, HeadBytes, HeadMs);
                         int eol = head.IndexOf("\r\n", StringComparison.Ordinal);
                         string body;
                         if (!ParseRequestLine(eol < 0 ? head : head.Substring(0, eol), out string path, out var query))
                             body = Error("bad request");
+                        else if (!Allowed(head))
+                            body = Error("refused: not a request from a script on this machine");
                         else
                         {
                             var job = new Job { Path = path, Query = query };
@@ -251,11 +336,11 @@ namespace Engine.DeviceInput
                         return;
                     case "/tap":
                         if (!Point(job, "x", "y", out var p)) return;
-                        _gestures.Enqueue(new Gesture { Job = job, From = p, To = p, Ms = Num(job, "ms", 60f) });
+                        _gestures.Enqueue(new Gesture { Job = job, From = p, To = p, Ms = Ms(job, 60f) });
                         return;
                     case "/swipe":
                         if (!Point(job, "x1", "y1", out var a) || !Point(job, "x2", "y2", out var b)) return;
-                        _gestures.Enqueue(new Gesture { Job = job, From = a, To = b, Ms = Num(job, "ms", 300f) });
+                        _gestures.Enqueue(new Gesture { Job = job, From = a, To = b, Ms = Ms(job, 300f) });
                         return;
                     default:
                         Answer(job, Reply(job.Path, job.Query) ?? Error("not supported here: " + job.Path));
@@ -327,9 +412,7 @@ namespace Engine.DeviceInput
                 return false;
             }
 
-            static float Num(Job job, string k, float fallback) =>
-                job.Query.TryGetValue(k, out var s) && float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) && v >= 0f
-                    ? v : fallback;
+            static float Ms(Job job, float fallback) => job.Query.TryGetValue("ms", out var s) ? GestureMs(s, fallback) : fallback;
 
             static void Answer(Job job, string json) { job.Response = json; job.Done.Set(); }
 
@@ -346,6 +429,18 @@ namespace Engine.DeviceInput
         }
 #endif
 
-        static string Error(string message) => "{\"ok\":false,\"error\":\"" + message.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ") + "\"}";
+        /// <summary>An error reply: {"ok":false,"error":message}, valid JSON whatever the message holds.</summary>
+        public static string Error(string message)
+        {
+            var b = new StringBuilder("{\"ok\":false,\"error\":\"");
+            foreach (char c in message ?? "")
+            {
+                if (c == '\r' || c == '\n') b.Append(' ');
+                else if (c == '"' || c == '\\') b.Append('\\').Append(c);
+                else if (c < ' ') b.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                else b.Append(c);
+            }
+            return b.Append("\"}").ToString();
+        }
     }
 }
